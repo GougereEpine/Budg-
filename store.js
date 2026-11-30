@@ -399,6 +399,13 @@
       return this.loadHousehold();
     },
 
+    // Quitter son budget encore vide (créé par erreur) pour rejoindre celui de l'autre.
+    async switchHousehold(code) {
+      const { error } = await this.client.rpc('budg_switch_household', { p_code: code });
+      if (error) throw error;
+      return this.loadHousehold();
+    },
+
     async fetchAll() {
       const hid = this.householdId;
       const q = (table) => this.client.from(table).select('*').eq('household_id', hid);

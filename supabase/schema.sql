@@ -217,12 +217,57 @@ begin
 end;
 $$;
 
+-- Quitter son couple encore vide (créé par erreur) pour rejoindre celui de l'autre avec son code.
+create function public.budg_switch_household(p_code text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  old_hid uuid;
+  hid uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Non connecté';
+  end if;
+  select household_id into old_hid from public.budg_members where user_id = auth.uid();
+  if old_hid is null then
+    raise exception 'Vous ne faites partie d''aucun couple';
+  end if;
+  if exists (select 1 from public.budg_members where household_id = old_hid and user_id <> auth.uid())
+     or exists (select 1 from public.budg_expenses where household_id = old_hid)
+     or exists (select 1 from public.budg_recurring where household_id = old_hid)
+     or exists (select 1 from public.budg_transfers where household_id = old_hid)
+     or exists (select 1 from public.budg_recurring_transfers where household_id = old_hid)
+     or exists (select 1 from public.budg_goals where household_id = old_hid)
+     or exists (select 1 from public.budg_shopping_items where household_id = old_hid) then
+    raise exception 'Votre budget contient déjà des données : impossible d''en changer';
+  end if;
+  select id into hid from public.budg_households where invite_code = upper(trim(p_code));
+  if hid is null then
+    raise exception 'Code d''invitation inconnu';
+  end if;
+  if hid = old_hid then
+    raise exception 'C''est le code de votre propre budget : entrez celui de l''autre';
+  end if;
+  if exists (select 1 from public.budg_members where household_id = hid and person = 'b') then
+    raise exception 'Ce couple est déjà complet';
+  end if;
+  delete from public.budg_households where id = old_hid;
+  insert into public.budg_members (household_id, user_id, person) values (hid, auth.uid(), 'b');
+  return hid;
+end;
+$$;
+
 revoke execute on function budg_private.budg_is_member(uuid) from public, anon;
 revoke execute on function public.budg_create_household(text, text, int) from public, anon;
 revoke execute on function public.budg_join_household(text) from public, anon;
 grant execute on function budg_private.budg_is_member(uuid) to authenticated;
 grant execute on function public.budg_create_household(text, text, int) to authenticated;
 grant execute on function public.budg_join_household(text) to authenticated;
+revoke execute on function public.budg_switch_household(text) from public, anon;
+grant execute on function public.budg_switch_household(text) to authenticated;
 
 -- Temps réel : chacun voit les ajouts de l'autre sans recharger.
 alter publication supabase_realtime add table
