@@ -2254,6 +2254,12 @@
     };
   }
 
+  // Budget encore vide : rien de saisi, seulement les catégories de départ.
+  function emptyBudget() {
+    const st = S.state;
+    return !st.expenses.length && !st.recurring.length && !st.transfers.length && !(st.recurringTransfers || []).length && !(st.goals || []).length && !(st.shopping || []).length;
+  }
+
   function renderSettings() {
     const state = S.state;
     const cats = sortedCategories();
@@ -2280,6 +2286,17 @@
                <h2 style="margin-top:0">🔗 Code d'invitation</h2>
                <div class="code">${esc(S.inviteCode)}</div>
                <p class="hint" style="margin:8px 0 0">${S.partnerJoined ? '✅ Vous êtes connectés tous les deux.' : `${esc(name(other(me())))} crée un compte puis entre ce code.`}</p>
+               ${
+                 !S.partnerJoined && emptyBudget()
+                   ? `<form id="switch-household" style="margin-top:14px">
+                        <p class="hint" style="margin:0 0 8px">Budget créé par erreur ? Si l'autre a déjà le sien, entrez son code pour le rejoindre (ce budget vide sera supprimé).</p>
+                        <div class="row">
+                          <input name="code" placeholder="Code de l'autre" maxlength="12" autocomplete="off" autocapitalize="characters" required>
+                          <button class="btn primary">Rejoindre</button>
+                        </div>
+                      </form>`
+                   : ''
+               }
              </div>`
           : ''
       }
@@ -2349,6 +2366,22 @@
         'Enregistré'
       );
     };
+
+    const switchForm = view.querySelector('#switch-household');
+    if (switchForm) {
+      switchForm.onsubmit = async (ev) => {
+        ev.preventDefault();
+        if (!confirm('Rejoindre ce budget ? Le vôtre, vide, sera supprimé.')) return;
+        try {
+          go(await S.switchHousehold(switchForm.code.value));
+          ui.tab = 'home';
+          render();
+          toast('Vous êtes maintenant connectés tous les deux 🎉');
+        } catch (e) {
+          toast('⚠️ ' + errorMessage(e));
+        }
+      };
+    }
 
     const reminder = view.querySelector('#reminder');
     if (reminder) {
